@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ULTRON V3 AI</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#070b12;color:#eaf5ff;font-family:Arial}
+header{text-align:center;background:#101a29;padding:18px}
+h1{color:#ff3030;letter-spacing:7px;text-shadow:0 0 15px red}
+.status{color:#36e9a2;font-size:12px}
+.container{max-width:750px;margin:auto;padding:12px}
+.panel{background:#101b29;border:1px solid #263c55;padding:14px;border-radius:12px;margin-bottom:12px}
+.reactor{width:90px;height:90px;border:3px solid red;border-radius:50%;margin:15px auto;display:grid;place-items:center;font-size:35px;color:red;box-shadow:0 0 25px red}
+#chat{height:45vh;min-height:250px;overflow-y:auto;background:#080f19;padding:10px;border-radius:10px}
+.msg{padding:12px;margin:9px 0;border-radius:9px;white-space:pre-wrap;overflow-wrap:anywhere}
+.bot{background:#172a3e;border-left:3px solid red}
+.user{background:#203b56;border-left:3px solid #26cfff;text-align:right}
+.inputrow{display:flex;gap:7px;margin-top:10px}
+input{flex:1;min-width:0;background:#101e2e;color:white;border:1px solid #38536e;border-radius:8px;padding:13px;font-size:15px}
+button{background:#bd2525;color:white;border:0;padding:12px;border-radius:8px;font-weight:bold}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.grid button{background:#172c42;border:1px solid #35516c}
+h3{color:#ff5555}
+</style>
+</head>
+<body>
+
+<header>
+<h1>ULTRON</h1>
+<div class="status" id="status">● SYSTEM ONLINE</div>
+</header>
+
+<div class="container">
+<div class="reactor">U</div>
+
+<div class="panel">
+<h3>COMMAND CENTER</h3>
+<div id="chat">
+<div class="msg bot">ULTRON: Systems online. AI connection ready.</div>
+</div>
+
+<div class="inputrow">
+<input id="message" placeholder="Talk to ULTRON..."
+onkeydown="if(event.key==='Enter')send()">
+<button onclick="send()">SEND</button>
+</div>
+
+<div class="inputrow">
+<button style="flex:1" onclick="listen()">🎤 SPEAK</button>
+<button style="flex:1" onclick="stopAll()">STOP</button>
+</div>
+</div>
+
+<div class="panel">
+<h3>QUICK ACCESS</h3>
+<div class="grid">
+<button onclick="command('Hello')">Greeting</button>
+<button onclick="command('What time is it?')">Time</button>
+<button onclick="command('What is today date?')">Date</button>
+<button onclick="command('Tell me a joke')">Joke</button>
+<button onclick="command('Who are you?')">Identity</button>
+<button onclick="command('Help me')">Help</button>
+<button onclick="command('Calculate 500*20')">Calculator</button>
+<button onclick="command('Show memory')">Memory</button>
+</div>
+</div>
+
+<div class="panel">
+<h3>MEMORY SYSTEM</h3>
+<p>Saved memories: <span id="count">0</span></p>
+<button onclick="showMemory()">VIEW MEMORY</button>
+<button onclick="clearMemory()">CLEAR MEMORY</button>
+</div>
+
+<div class="panel">
+<h3>AI CONNECTION</h3>
+<p id="connection">Backend not configured</p>
+</div>
+</div>
+
+<script>
+"use strict";
+
+// IMPORTANT: Replace this with your deployed backend URL.
+const API_URL = "https://YOUR-BACKEND-URL.onrender.com";
+
+const chat=document.getElementById("chat");
+const input=document.getElementById("message");
+const status=document.getElementById("status");
+
+let memories=JSON.parse(localStorage.getItem("ultron_memories")||"[]");
+let history=[];
+
+function display(sender,text){
+const d=document.createElement("div");
+d.className="msg "+(sender==="YOU"?"user":"bot");
+const b=document.createElement("b");
+b.textContent=sender+":";
+const c=document.createElement("div");
+c.textContent=text;
+d.append(b,c);
+chat.appendChild(d);
+chat.scrollTop=chat.scrollHeight;
+}
+
+function saveMemory(value){
+memories.push({value,time:new Date().toLocaleString()});
+memories=memories.slice(-100);
+localStorage.setItem("ultron_memories",JSON.stringify(memories));
+updateCount();
+}
+
+function updateCount(){
+document.getElementById("count").textContent=memories.length;
+}
+
+function showMemory(){
+display("ULTRON",memories.length?
+memories.map((m,i)=>(i+1)+". "+m.value).join("\n"):
+"My memory is empty.");
+}
+
+function clearMemory(){
+memories=[];
+localStorage.removeItem("ultron_memories");
+updateCount();
+display("ULTRON","Memory cleared.");
+}
+
+function speak(text){
+if(!("speechSynthesis" in window))return;
+speechSynthesis.cancel();
+const u=new SpeechSynthesisUtterance(text);
+u.lang=/[\u0900-\u097F]/.test(text)?"hi-IN":"en-US";
+speechSynthesis.speak(u);
+}
+
+function localBrain(q){
+let s=q.toLowerCase().trim();
+
+if(s==="time"||s.includes("what time"))
+return "Current time: "+new Date().toLocaleTimeString();
+
+if(s==="date"||s.includes("today date"))
+return "Today's date: "+new Date().toLocaleDateString();
+
+if(s.startsWith("remember ")||s.startsWith("yaad rakho ")){
+saveMemory(q.replace(/^(remember|yaad rakho)\s*/i,""));
+return "Saved in my local memory.";
+}
+
+if(s==="show memory"){
+showMemory();
+return null;
+}
+
+if(s==="clear memory"){
+clearMemory();
+return null;
+}
+
+if(s.startsWith("calculate ")){
+let exp=q.replace(/^calculate\s*/i,"");
+if(!/^[0-9+\-*/().%\s]+$/.test(exp))
+return "Invalid calculation.";
+try{
+let result=Function('"use strict";return ('+exp+')')();
+return Number.isFinite(result)?String(result):"Invalid calculation.";
+}catch(e){return "Calculation error."}
+}
+
+if(s.startsWith("search ")){
+let query=q.substring(7);
+window.open("https://www.google.com/search?q="+encodeURIComponent(query),"_blank");
+return "Opening Google search.";
+}
+
+return undefined;
+}
+
+async function send(){
+const message=input.value.trim();
+if(!message)return;
+
+input.value="";
+display("YOU",message);
+
+const local=localBrain(message);
+if(local!==undefined){
+if(local!==null){
+display("ULTRON",local);
+speak(local);
+}
+return;
+}
+
+if(API_URL.includes("YOUR-BACKEND-URL")){
+display("ULTRON","Backend URL not configured. Deploy your server.js first.");
+return;
+}
+
+status.textContent="● THINKING";
+
+try{
+const response=await fetch(API_URL+"/chat",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({
+message,
+history:history.slice(-12)
+})
+});
+
+const data=await response.json();
+
+if(!response.ok)throw new Error(data.error||"AI connection failed");
+
+const answer=data.reply||"No response received.";
+history.push({role:"user",content:message});
+history.push({role:"assistant",content:answer});
+history=history.slice(-24);
+
+display("ULTRON",answer);
+speak(answer);
+document.getElementById("connection").textContent="AI CONNECTED";
+}catch(error){
+display("ULTRON","Connection error: "+error.message);
+}
+status.textContent="● SYSTEM ONLINE";
+}
+
+function command(text){
+input.value=text;
+send();
+}
+
+let recognition;
+
+function listen(){
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){display("ULTRON","Voice input not supported.");return;}
+recognition=new SR();
+recognition.lang="hi-IN";
+recognition.onstart=()=>status.textContent="● LISTENING";
+recognition.onresult=e=>{
+input.value=e.results[0][0].transcript;
+send();
+};
+recognition.onerror=()=>status.textContent="● SYSTEM ONLINE";
+recognition.onend=()=>status.textContent="● SYSTEM ONLINE";
+recognition.start();
+}
+
+function stopAll(){
+if(recognition)recognition.stop();
+if("speechSynthesis"in window)speechSynthesis.cancel();
+status.textContent="● SYSTEM ONLINE";
+}
+
+updateCount();
+</script>
+</body>
+</html>
+
